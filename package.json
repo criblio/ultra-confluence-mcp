@@ -37,9 +37,9 @@
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
     "dotenv": "^17.4.2",
-    "marked": "^18.0.3",
+    "marked": "^18.3.0",
     "ultra-mcp-toolkit": "github:criblio/ultra-mcp-toolkit#9303ee7bbc1b9373aa069f087d7c617ef5dd8c43",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.4.0",
