@@ -36,7 +36,12 @@ Two parser gotchas that bite repeatedly:
 npm run build          # tsc compile
 npx vitest run         # full suite
 npx vitest run tests/render-body.test.ts   # single file
+npm run relock         # regenerate package-lock.json on Linux (needs Docker)
 ```
+
+After changing dependencies, run `npm run relock` and commit `package-lock.json`; a bare `npm install` on macOS writes a lockfile that `npm ci` on Linux rejects.
+
+The server runs on the MCP TypeScript SDK v2: `src/index.ts` registers the tools and resources on an `McpServer` inside a factory that `ultra-mcp-toolkit`'s `startStdioServer` calls per connection, serving both the 2025-11-25 and 2026-07-28 protocol revisions. `McpServer` validates arguments against each tool's `inputSchema`, so `tests/schema-validation.test.ts` checks every hand-written schema accepts its own minimal valid arguments.
 
 Integration tests under `tests/integration/` may fail without proper env wiring — that's separate from unit-test breakage. Always check whether a failure reproduces on `main` before assuming your change caused it.
 

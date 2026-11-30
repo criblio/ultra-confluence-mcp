@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { createRequire } from "node:module";
+
 import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-  ListResourcesRequestSchema,
-  ListResourceTemplatesRequestSchema,
-  ReadResourceRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+  fromJsonSchema,
+  McpServer,
+  ResourceTemplate,
+  type JsonSchemaType,
+  type ReadResourceResult,
+} from "@modelcontextprotocol/server";
+import { startStdioServer } from "ultra-mcp-toolkit/stdio";
 import {
   getConfig,
   getToolFilterConfig,
@@ -25,19 +26,11 @@ import {
   handleResource,
 } from "./resources/index.js";
 
-// Create the MCP server using the lower-level Server class for more control
-const server = new Server(
-  {
-    name: "ultra-confluence-mcp",
-    version: "1.0.0",
-  },
-  {
-    capabilities: {
-      tools: {},
-      resources: {},
-    },
-  }
-);
+// Reported to clients in `initialize`; read from package.json (one level
+// up from both src/ and build/). It was hard-coded as "1.0.0".
+const SERVER_VERSION: string = (
+  createRequire(import.meta.url)("../package.json") as { version: string }
+).version;
 
 // Initialize Confluence client (will be created on first use)
 let confluenceClient: ConfluenceClient | null = null;
@@ -75,110 +68,78 @@ if (filteredTools.length < 50) {
   console.error(`Total tools available: ${filteredTools.length}`);
 }
 
-// Register tools list handler
-server.setRequestHandler(ListToolsRequestSchema, async () => {
-  return { tools: filteredTools };
-});
+// Builds one MCP server (SDK v2 `McpServer`). The toolkit's stdio helper
+// calls it per connection, plus once for a discarded `server/discover`
+// probe, and serves both the 2025-11-25 and 2026-07-28 protocol
+// revisions. The client and configs above are shared. McpServer
+// validates arguments against each tool's schema before the handler
+// runs (tests/schema-validation.test.ts) and answers unknown tools itself.
+function createServer(): McpServer {
+  const mcp = new McpServer({ name: "ultra-confluence-mcp", version: SERVER_VERSION });
 
-// Register tool call handler
-server.setRequestHandler(CallToolRequestSchema, async (request) => {
-  const { name, arguments: args } = request.params;
-
-  try {
-    const client = getClient();
-    const result = await handleTool(
-      client,
-      name,
-      args || {},
-      toolFilterConfig,
-      trimConfig
+  for (const tool of filteredTools) {
+    mcp.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema: fromJsonSchema(tool.inputSchema as JsonSchemaType) },
+      async (args) => {
+        try {
+          const result = await handleTool(
+            getClient(),
+            tool.name,
+            (args ?? {}) as Record<string, unknown>,
+            toolFilterConfig,
+            trimConfig
+          );
+          return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
+        } catch (error) {
+          return toolError(error);
+        }
+      }
     );
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify(result, null, 2),
-        },
-      ],
-    };
-  } catch (error) {
-    if (error instanceof ConfluenceApiError) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(
-              {
-                error: error.message,
-                statusCode: error.statusCode,
-                details: error.response,
-              },
-              null,
-              2
-            ),
-          },
-        ],
-        isError: true,
-      };
-    }
-
-    if (error instanceof Error) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify({ error: error.message }, null, 2),
-          },
-        ],
-        isError: true,
-      };
-    }
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify({ error: "Unknown error occurred" }, null, 2),
-        },
-      ],
-      isError: true,
-    };
   }
-});
 
-// Register resources list handler
-server.setRequestHandler(ListResourcesRequestSchema, async () => {
-  return { resources: resourceDefinitions };
-});
-
-// Register resource templates list handler
-server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => {
-  return { resourceTemplates };
-});
-
-// Register resource read handler
-server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-  const { uri } = request.params;
-
-  try {
-    const client = getClient();
-    return await handleResource(client, uri);
-  } catch (error) {
-    if (error instanceof ConfluenceApiError) {
-      throw new Error(
-        `Confluence API error (${error.statusCode}): ${error.message}`
-      );
+  const read = async (uri: URL): Promise<ReadResourceResult> => {
+    try {
+      return await handleResource(getClient(), uri.href);
+    } catch (error) {
+      if (error instanceof ConfluenceApiError) {
+        throw new Error(`Confluence API error (${error.statusCode}): ${error.message}`);
+      }
+      throw error;
     }
-    throw error;
+  };
+  for (const r of resourceDefinitions) {
+    mcp.registerResource(r.name, r.uri, { description: r.description, mimeType: r.mimeType }, read);
   }
-});
+  for (const t of resourceTemplates) {
+    mcp.registerResource(
+      t.name,
+      new ResourceTemplate(t.uriTemplate, { list: undefined }),
+      { description: t.description, mimeType: t.mimeType },
+      (uri) => read(uri)
+    );
+  }
+
+  return mcp;
+}
+
+function toolError(error: unknown) {
+  const payload =
+    error instanceof ConfluenceApiError
+      ? { error: error.message, statusCode: error.statusCode, details: error.response }
+      : { error: error instanceof Error ? error.message : "Unknown error occurred" };
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+    isError: true,
+  };
+}
 
 // Start the server
 async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error("Confluence MCP server running on stdio");
+  await startStdioServer({
+    createServer,
+    banner: "Confluence MCP server running on stdio",
+  });
 
   // Best-effort prune of stale on-disk page cache entries. Fire-and-
   // forget so a cold cache with thousands of entries can't delay the
