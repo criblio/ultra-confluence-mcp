@@ -2,8 +2,13 @@ import { config } from "dotenv";
 
 // Load environment variables from .env files
 // Priority: .env.local > .env (later calls override earlier)
-config({ path: ".env" });
-config({ path: ".env.local", override: true });
+//
+// `quiet: true` suppresses dotenv v17's "injected env (n) from .env"
+// banner, which it prints to stdout: in the stdio MCP server that puts
+// non-JSON lines ahead of the first JSON-RPC message, and in
+// confluence-cli it pollutes output that agents parse.
+config({ path: ".env", quiet: true });
+config({ path: ".env.local", override: true, quiet: true });
 
 // Token types based on prefix:
 // - ATATT: Scoped API token (user)
