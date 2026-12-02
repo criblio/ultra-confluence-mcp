@@ -134,42 +134,84 @@ when you need those too.
 
 ## Installation
 
-Install once from npm:
+Your MCP client starts the server with the `command` and `args` in its
+config (see [Claude Desktop Setup](#claude-desktop-setup)). Each option
+below gives you those, plus `confluence-cli`. Every option but npx installs
+once, so nothing is fetched when a session starts, and the server starts
+in under a second.
+
+Configs that run `npx -y https://github.com/scottlepp/ultra-confluence-mcp`
+or `github:scottlepp/confluence-mcp` can switch to any of these: the npm
+package is the same server, published from this repository.
+
+### Global install
 
 ```bash
 npm install -g ultra-confluence-mcp
 ```
 
 This puts `ultra-confluence-mcp` (the MCP server; `confluence-mcp` is an
-alias) and `confluence-cli` on your PATH. To pin a version, install
-`ultra-confluence-mcp@<version>`. To upgrade, run
+alias) and `confluence-cli` on your PATH. In the MCP config, set
+`"command": "ultra-confluence-mcp"` and `"args": []`. To pin a version,
+install `ultra-confluence-mcp@<version>`. To upgrade, run
 `npm install -g ultra-confluence-mcp@latest` and restart your MCP client.
-See [Claude Desktop Setup](#claude-desktop-setup) for the MCP config.
+With a Node version manager such as nvm, global packages belong to one Node
+version, so switching versions loses them.
 
-Point your MCP client at the installed command rather than at
-`npx -y ultra-confluence-mcp`. npx works, but it runs at every session
-start: it asks the registry for the latest version and reinstalls when
+### Install into a folder
+
+No global npm prefix, and exact versions:
+
+```bash
+mkdir -p ~/.local/share/mcp-servers && cd ~/.local/share/mcp-servers
+npm init -y >/dev/null
+npm install --save-exact ultra-confluence-mcp
+```
+
+In the MCP config, set `"command"` to the absolute path of
+`node_modules/.bin/ultra-confluence-mcp` in that folder, such as
+`/Users/you/.local/share/mcp-servers/node_modules/.bin/ultra-confluence-mcp`
+(`~` isn't expanded), and `"args": []`. `confluence-cli` is in the same
+`.bin` folder. To upgrade, run `npm outdated` in the folder, then
+`npm install --save-exact ultra-confluence-mcp@<version>`. The same folder
+can hold [ultra-jira-mcp](https://github.com/criblio/ultra-jira-mcp) and
+[ultra-bitbucket-mcp](https://github.com/criblio/ultra-bitbucket-mcp).
+
+### npx
+
+Nothing to install: set `"command": "npx"` and
+`"args": ["-y", "ultra-confluence-mcp"]`. But npx runs at every session
+start. It asks the registry for the latest version and reinstalls when
 there is one, into a `~/.npm/_npx` folder that every session shares. Two
 sessions starting together can collide there (`ENOTEMPTY`), and a fresh
-install can outlast the client's connect timeout. The installed server
-starts in under a second.
+install can outlast the client's connect timeout. Pinning an exact
+version, as in `"args": ["-y", "ultra-confluence-mcp@<version>"]`, skips
+the registry once that version is installed and stops the reinstalls; you
+upgrade by changing the version. For the CLI,
+`npx -y -p ultra-confluence-mcp confluence-cli <tool>`.
 
-If `npm config get registry` shows a mirror that lags npmjs.com, add
-`--registry https://registry.npmjs.org` to the install.
-
-Configs that run `npx -y https://github.com/scottlepp/ultra-confluence-mcp`
-or `github:scottlepp/confluence-mcp` can switch: the npm package is the same
-server, published from this repository.
-
-To build from source instead:
+### From source
 
 ```bash
 git clone https://github.com/criblio/ultra-confluence-mcp.git
-cd ultra-confluence-mcp
-npm install
-npm run build
-node build/index.js
+cd ultra-confluence-mcp && npm ci && npm run build
 ```
+
+In the MCP config, set `"command": "node"` and
+`"args": ["/absolute/path/to/ultra-confluence-mcp/build/index.js"]`.
+`confluence-cli` is `build/cli/index.js`.
+
+### Notes for every option
+
+- If `npm config get registry` shows a mirror that lags npmjs.com, add
+  `--registry https://registry.npmjs.org` to `npm install` or `npx`.
+- GUI apps such as Claude Desktop don't load your shell's PATH. If one
+  can't start the server, set `"command"` to the output of `which node`
+  and `"args"` to the package's `build/index.js`:
+  `["<npm root -g>/ultra-confluence-mcp/build/index.js"]` for a global
+  install, with the output of `npm root -g` filled in, or
+  `["/Users/you/.local/share/mcp-servers/node_modules/ultra-confluence-mcp/build/index.js"]`
+  for a folder install.
 
 ## Standalone CLI (no MCP server)
 
@@ -186,9 +228,10 @@ export CONFLUENCE_API_TOKEN=...
 confluence-cli confluence_get_page --pageId=12345
 ```
 
-Without a global install,
+That's `confluence-cli` from a global install. A folder install or source
+build has it at the path given under [Installation](#installation), and
 `npx -y -p ultra-confluence-mcp confluence-cli confluence_get_page --pageId=12345`
-runs the same command.
+needs no install.
 
 Discovery:
 
@@ -292,12 +335,11 @@ Add to your Claude Desktop configuration file:
 }
 ```
 
-Claude Desktop doesn't load your shell's PATH, so if it can't start the
-server, use absolute paths: `"command"` is the output of `which node`, and
-`"args"` is `["<npm root -g>/ultra-confluence-mcp/build/index.js"]`, with
-the output of `npm root -g` filled in. Claude Code and Cursor take the same
-`mcpServers` entry (Claude Code in a project's `.mcp.json` or in
-`~/.claude.json`).
+This uses the global install. With another option, use its `command` and
+`args` from [Installation](#installation). Claude Desktop doesn't load your
+shell's PATH; if it can't start the server, see the absolute-path note
+there. Claude Code and Cursor take the same `mcpServers` entry (Claude Code
+in a project's `.mcp.json` or in `~/.claude.json`).
 
 **With tool filtering (recommended for limited access):**
 
