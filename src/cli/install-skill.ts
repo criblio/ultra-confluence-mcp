@@ -21,10 +21,17 @@ description: >-
 ---
 # Confluence CLI
 
-Query Confluence from the shell via \`confluence-cli\`. Run it with \`npx\`:
+Query Confluence from the shell via \`confluence-cli\`, which is on the PATH
+after \`npm install -g ultra-confluence-mcp\`:
 
 \`\`\`bash
-npx -y -p github:scottlepp/ultra-confluence-mcp confluence-cli <tool> [--flag=value ...]
+confluence-cli <tool> [--flag=value ...]
+\`\`\`
+
+Without a global install, run it with \`npx\`:
+
+\`\`\`bash
+npx -y -p ultra-confluence-mcp confluence-cli <tool> [--flag=value ...]
 \`\`\`
 
 ## First call in a session
