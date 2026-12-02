@@ -54,8 +54,8 @@ By comparison, many combined Atlassian MCP servers expose over 70 tools across J
 Confluence — fine if you want both products, but a lot of schema for an
 agent that just needs to read and write Confluence pages. If you also need
 Jira or Bitbucket, the companion servers
-[ultra-jira-mcp](https://github.com/scottlepp/ultra-jira-mcp) and
-[ultra-bitbucket-mcp](https://github.com/scottlepp/ultra-bitbucket-mcp)
+[ultra-jira-mcp](https://github.com/criblio/ultra-jira-mcp) and
+[ultra-bitbucket-mcp](https://github.com/criblio/ultra-bitbucket-mcp)
 apply the same trimming philosophy — wire up only the ones you need
 instead of paying for one monolithic Atlassian surface.
 
@@ -70,12 +70,12 @@ you can mix or switch without behavior drift.
 
 ### 5. No Docker, no Python, no runtime to install
 
-It's a Node package. If you already have Node (you probably do — Claude Code
-ships with it), `npx -y https://github.com/scottlepp/ultra-confluence-mcp` is
-the whole install. No container to pull, no Python virtualenv to manage, no
-`uv`/`pipx`/`poetry` to learn first, no `docker run` line with seven `-e`
-flags in your MCP config. Drop the `npx` command into Claude Desktop /
-Claude Code / Cursor and you're done.
+It's a Node package. If you already have Node, `npm install -g
+ultra-confluence-mcp` is the whole install. No container to pull, no Python
+virtualenv to manage, no `uv`/`pipx`/`poetry` to learn first, no
+`docker run` line with seven `-e` flags in your MCP config. Point Claude
+Desktop / Claude Code / Cursor at the `ultra-confluence-mcp` command and
+you're done.
 
 ### 6. Self-healing — humans aren't the bottleneck (without being a security liability)
 
@@ -117,7 +117,7 @@ turn into a backdoor.
 
 ### What this server is NOT
 
-- **Not multi-product.** Jira lives in [ultra-jira-mcp](https://github.com/scottlepp/ultra-jira-mcp) and Bitbucket in [ultra-bitbucket-mcp](https://github.com/scottlepp/ultra-bitbucket-mcp); this server is Confluence Cloud only, by design to keep the tools light.
+- **Not multi-product.** Jira lives in [ultra-jira-mcp](https://github.com/criblio/ultra-jira-mcp) and Bitbucket in [ultra-bitbucket-mcp](https://github.com/criblio/ultra-bitbucket-mcp); this server is Confluence Cloud only, by design to keep the tools light.
 - **Not Server/Data Center.** Cloud REST API v2 only.
 - **Not for human-readable conversations.** The trimming is aggressive
   because agents read JSON, not docs — if you want pretty browser-style
@@ -126,24 +126,45 @@ turn into a backdoor.
 If you need Jira + Confluence + Bitbucket + Server/DC + OAuth in one server,
 there are MCP servers for that, but you'll pay the price. If your agents
 are blowing through context windows on Confluence reads, use this — and
-pair it with [ultra-jira-mcp](https://github.com/scottlepp/ultra-jira-mcp)
-or [ultra-bitbucket-mcp](https://github.com/scottlepp/ultra-bitbucket-mcp)
+pair it with [ultra-jira-mcp](https://github.com/criblio/ultra-jira-mcp)
+or [ultra-bitbucket-mcp](https://github.com/criblio/ultra-bitbucket-mcp)
 when you need those too.
 
 ---
 
 ## Installation
 
-Run directly from GitHub:
+Install once from npm:
 
 ```bash
-npx -y https://github.com/scottlepp/ultra-confluence-mcp
+npm install -g ultra-confluence-mcp
 ```
 
-Or clone and build locally:
+This puts `ultra-confluence-mcp` (the MCP server; `confluence-mcp` is an
+alias) and `confluence-cli` on your PATH. To pin a version, install
+`ultra-confluence-mcp@<version>`. To upgrade, run
+`npm install -g ultra-confluence-mcp@latest` and restart your MCP client.
+See [Claude Desktop Setup](#claude-desktop-setup) for the MCP config.
+
+Point your MCP client at the installed command rather than at
+`npx -y ultra-confluence-mcp`. npx works, but it runs at every session
+start: it asks the registry for the latest version and reinstalls when
+there is one, into a `~/.npm/_npx` folder that every session shares. Two
+sessions starting together can collide there (`ENOTEMPTY`), and a fresh
+install can outlast the client's connect timeout. The installed server
+starts in under a second.
+
+If `npm config get registry` shows a mirror that lags npmjs.com, add
+`--registry https://registry.npmjs.org` to the install.
+
+Configs that run `npx -y https://github.com/scottlepp/ultra-confluence-mcp`
+or `github:scottlepp/confluence-mcp` can switch: the npm package is the same
+server, published from this repository.
+
+To build from source instead:
 
 ```bash
-git clone https://github.com/scottlepp/ultra-confluence-mcp.git
+git clone https://github.com/criblio/ultra-confluence-mcp.git
 cd ultra-confluence-mcp
 npm install
 npm run build
@@ -162,8 +183,12 @@ export CONFLUENCE_HOST=https://yourcompany.atlassian.net
 export CONFLUENCE_EMAIL=you@example.com
 export CONFLUENCE_API_TOKEN=...
 
-npx -y -p github:scottlepp/ultra-confluence-mcp confluence-cli confluence_get_page --pageId=12345
+confluence-cli confluence_get_page --pageId=12345
 ```
+
+Without a global install,
+`npx -y -p ultra-confluence-mcp confluence-cli confluence_get_page --pageId=12345`
+runs the same command.
 
 Discovery:
 
@@ -188,7 +213,7 @@ To make the CLI discoverable to Claude Code agents in standalone
 sessions, install the bundled skill:
 
 ```bash
-npx -y -p github:scottlepp/ultra-confluence-mcp confluence-cli install-skill
+confluence-cli install-skill
 ```
 
 This writes `~/.claude/skills/confluence/SKILL.md`. Use `--force` to
@@ -255,8 +280,8 @@ Add to your Claude Desktop configuration file:
 {
   "mcpServers": {
     "confluence": {
-      "command": "npx",
-      "args": ["-y", "https://github.com/scottlepp/ultra-confluence-mcp"],
+      "command": "ultra-confluence-mcp",
+      "args": [],
       "env": {
         "CONFLUENCE_HOST": "https://yourcompany.atlassian.net",
         "CONFLUENCE_EMAIL": "your-email@example.com",
@@ -267,14 +292,21 @@ Add to your Claude Desktop configuration file:
 }
 ```
 
+Claude Desktop doesn't load your shell's PATH, so if it can't start the
+server, use absolute paths: `"command"` is the output of `which node`, and
+`"args"` is `["<npm root -g>/ultra-confluence-mcp/build/index.js"]`, with
+the output of `npm root -g` filled in. Claude Code and Cursor take the same
+`mcpServers` entry (Claude Code in a project's `.mcp.json` or in
+`~/.claude.json`).
+
 **With tool filtering (recommended for limited access):**
 
 ```json
 {
   "mcpServers": {
     "confluence": {
-      "command": "npx",
-      "args": ["-y", "https://github.com/scottlepp/ultra-confluence-mcp"],
+      "command": "ultra-confluence-mcp",
+      "args": [],
       "env": {
         "CONFLUENCE_HOST": "https://yourcompany.atlassian.net",
         "CONFLUENCE_EMAIL": "your-email@example.com",
