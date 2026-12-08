@@ -47,7 +47,7 @@ For a specific tool's flags: \`confluence-cli <tool> --help\`.
   offloaded to disk via \`bodyPath\`)
 - \`confluence_search_content --cql='space = DOC AND type = page' --limit=10\` — CQL search
 - \`confluence_get_pages_in_space --spaceId=98765 --limit=25\` — list pages
-- \`confluence_create_page_from_markdown --spaceId=... --title='...' --markdown='...'\` — create a page
+- \`confluence_create_page_from_markdown --spaceId=... --title='...' --markdown='...'\` — create a page. Local images (paths relative to \`--markdownFilePath\`) are uploaded as attachments
 - \`confluence_get_page_footer_comments --pageId=12345\` — list page comments
 
 ## Output shape
