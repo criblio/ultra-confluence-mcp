@@ -7,11 +7,14 @@
  * `confluence_render_body` tool reads from that path on demand and runs
  * the same converters used inline.
  *
- * Path scheme: `{cacheRoot}/{kind}/{id}-v{version}.json`
+ * Path scheme: `{cacheRoot}/{kind}/{id}-v{version}-{representation}.json`
  *   - `kind` is `pages`, `blogposts`, or `comments`.
  *   - `version` is Confluence's version number — the file is content-
  *     addressed by id+version, so updates create a new file rather than
  *     overwriting and stale entries are easy to identify.
+ *   - `representation` is the body format (`storage`, `atlas_doc_format`,
+ *     ...). Fetching one version in two formats gives two files, so a
+ *     path handed out earlier keeps pointing at the body it named.
  *
  * Cache root defaults to `${os.tmpdir()}/ultra-confluence-mcp` and can be
  * overridden via `CONFLUENCE_BODY_CACHE_DIR`. Pruning runs on startup
@@ -84,14 +87,15 @@ function sanitizeIdComponent(s: string | number): string {
 function buildBodyPath(
   kind: CacheKind,
   id: string | number,
-  version: number
+  version: number,
+  representation: string
 ): string {
   // `version: number` always serializes to `[0-9]+`, so no sanitization
-  // needed there — only `id` is potentially user-controlled.
+  // needed there. `id` and `representation` come from the API response.
   return join(
     getCacheRoot(),
     kind,
-    `${sanitizeIdComponent(id)}-v${String(version)}.json`
+    `${sanitizeIdComponent(id)}-v${String(version)}-${sanitizeIdComponent(representation)}.json`
   );
 }
 
@@ -101,7 +105,7 @@ function buildBodyPath(
  * Atomic via tmp + rename: the JSON is written to
  * `${path}.${pid}-${rand}.tmp` and renamed into place once flushed, so
  * a concurrent reader never observes a partial file. Two writers for
- * the same id+version may race the rename; the loser's tmp file is
+ * the same id+version+representation may race the rename; the loser's tmp file is
  * cleaned up by `rename`'s overwrite semantics.
  *
  * Throws `BodyCacheTooLargeError` when the serialized body exceeds
@@ -124,7 +128,7 @@ export async function writePageBody(
     throw new BodyCacheTooLargeError(bytes, max);
   }
 
-  const path = buildBodyPath(kind, id, version);
+  const path = buildBodyPath(kind, id, version, body.representation);
   await mkdir(join(getCacheRoot(), kind), { recursive: true });
 
   const tmpPath = `${path}.${process.pid}-${randomBytes(4).toString(

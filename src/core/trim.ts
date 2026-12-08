@@ -310,7 +310,7 @@ function projectPage(raw: unknown, kind: CacheKind): unknown {
  * shape regardless.
  *
  * If the response is missing a version number we *don't* cache —
- * different page revisions would otherwise collide at `{id}-v0.json`.
+ * different page revisions would otherwise collide at `{id}-v0-{representation}.json`.
  * The async pass falls through to a `bodyMarkdownPartial` excerpt
  * instead, with `bodyCacheSkippedReason` explaining why.
  */
