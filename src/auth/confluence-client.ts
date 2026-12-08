@@ -2,6 +2,7 @@ import { ConfluenceConfig } from "../config.js";
 
 export interface ConfluenceRequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE";
+  // A FormData body is sent as multipart, as is; anything else as JSON.
   body?: unknown;
   queryParams?: Record<string, string | number | boolean | undefined>;
   apiVersion?: "v1" | "v2";
@@ -11,6 +12,18 @@ export interface ConfluenceErrorResponse {
   message?: string;
   errors?: Array<{ message: string }>;
   statusCode?: number;
+}
+
+export interface UploadedAttachment {
+  id: string;
+  title: string;
+  extensions?: {
+    mediaType?: string;
+    fileSize?: number;
+    // The Media Services id an ADF `file` media node points at.
+    fileId?: string;
+    collectionName?: string;
+  };
 }
 
 export class ConfluenceApiError extends Error {
@@ -159,7 +172,12 @@ export class ConfluenceClient {
       Accept: "application/json",
     };
 
-    if (body) {
+    const multipart = body instanceof FormData;
+    if (multipart) {
+      // fetch sets the multipart Content-Type with its boundary. Confluence
+      // rejects multipart writes without this header as XSRF.
+      headers["X-Atlassian-Token"] = "no-check";
+    } else if (body) {
       headers["Content-Type"] = "application/json";
     }
 
@@ -168,7 +186,9 @@ export class ConfluenceClient {
       headers,
     };
 
-    if (body) {
+    if (multipart) {
+      fetchOptions.body = body;
+    } else if (body) {
       fetchOptions.body = JSON.stringify(body);
     }
 
@@ -263,6 +283,42 @@ export class ConfluenceClient {
     queryParams?: Record<string, string | number | boolean | undefined>
   ): Promise<T> {
     return this.request<T>(path, { method: "PUT", body, queryParams });
+  }
+
+  /**
+   * Attach a file to a page or blog post, or add a new version of an
+   * attachment with the same filename. Only the v1 API accepts uploads.
+   */
+  async uploadAttachment(
+    contentId: string,
+    file: { filename: string; bytes: Uint8Array; mediaType: string },
+    contentStatus: "current" | "draft" = "current"
+  ): Promise<UploadedAttachment> {
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([new Uint8Array(file.bytes)], { type: file.mediaType }),
+      file.filename
+    );
+    form.append("minorEdit", "true");
+    const result = await this.request<{ results?: UploadedAttachment[] }>(
+      `/content/${encodeURIComponent(contentId)}/child/attachment`,
+      {
+        method: "PUT",
+        body: form,
+        apiVersion: "v1",
+        // Without this a draft page reads as not found.
+        queryParams: { status: contentStatus },
+      }
+    );
+    const uploaded = result.results?.[0];
+    if (!uploaded?.extensions?.fileId) {
+      throw new ConfluenceApiError(
+        `Uploading ${file.filename} returned no attachment file id`,
+        500
+      );
+    }
+    return uploaded;
   }
 
   async delete<T>(

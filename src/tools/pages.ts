@@ -14,6 +14,12 @@ import {
   rewriteMdLinks,
   type AdfDocument,
 } from "../utils/markdown-to-adf.js";
+import {
+  attachLocalImages,
+  imageBaseDir,
+  loadLocalImages,
+  withoutLocalImages,
+} from "../utils/local-images.js";
 
 /**
  * Resolve markdown content from either an inline string or a file path.
@@ -312,8 +318,10 @@ export const pageTools = [
     description:
       "Create a new page from Markdown. Converts to Atlassian Document Format (ADF) — the recommended path for modern Confluence Cloud. " +
       "Renders ```mermaid code blocks natively as Mermaid diagrams (via the Confluence Mermaid app). " +
-      "Supports headings, bold/italic/strikethrough, links, images (as external media), ordered/unordered lists, tables, blockquotes, " +
+      "Supports headings, bold/italic/strikethrough, links, images, ordered/unordered lists, tables, blockquotes, " +
       "code blocks with syntax highlighting, inline code, and horizontal rules. " +
+      "Images on their own line are embedded: URLs as external images; local files (absolute, ~/, or relative to markdownFilePath, " +
+      "else to the server's working directory) and data: URIs are uploaded as page attachments. " +
       "For large documents, use markdownFilePath instead of markdown to avoid tool call size limits. " +
       "Use `confluence_create_page_from_markdown_legacy` only if the target instance has ADF disabled.",
     inputSchema: {
@@ -359,8 +367,10 @@ export const pageTools = [
     description:
       "Update an existing page from Markdown. Converts to Atlassian Document Format (ADF) — the recommended path for modern Confluence Cloud. " +
       "Renders ```mermaid code blocks natively as Mermaid diagrams (via the Confluence Mermaid app). " +
-      "Supports headings, bold/italic/strikethrough, links, images (as external media), ordered/unordered lists, tables, blockquotes, " +
+      "Supports headings, bold/italic/strikethrough, links, images, ordered/unordered lists, tables, blockquotes, " +
       "code blocks with syntax highlighting, inline code, and horizontal rules. " +
+      "Images on their own line are embedded: URLs as external images; local files (absolute, ~/, or relative to markdownFilePath, " +
+      "else to the server's working directory) and data: URIs are uploaded as page attachments. " +
       "For large documents, use markdownFilePath instead of markdown to avoid tool call size limits. " +
       "Use `confluence_update_page_from_markdown_legacy` only if the target instance has ADF disabled.",
     inputSchema: {
@@ -845,20 +855,62 @@ export async function handlePageTool(
       }
       const adfDoc = markdownToAdf(md);
       await resolveMdLinksInAdf(client, adfDoc, input.spaceId);
+      const images = await loadLocalImages(
+        adfDoc,
+        imageBaseDir(input.markdownFilePath)
+      );
 
+      // Images attach to a page id, so a page with local images is written
+      // twice: first without them, then with them once they're uploaded.
       const body: Record<string, unknown> = {
         spaceId: input.spaceId,
         title,
         body: {
           representation: "atlas_doc_format",
-          value: JSON.stringify(adfDoc),
+          value: JSON.stringify(
+            images.length > 0 ? withoutLocalImages(adfDoc, images) : adfDoc
+          ),
         },
       };
 
       if (input.parentId) body.parentId = input.parentId;
       if (input.status) body.status = input.status;
 
-      return client.post<ConfluencePageSingle>("/pages", body);
+      const created = await client.post<ConfluencePageSingle>("/pages", body);
+      if (images.length === 0) return created;
+
+      try {
+        await attachLocalImages(
+          client,
+          created.id,
+          images,
+          created.status === "draft" ? "draft" : "current"
+        );
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `Created page ${created.id} without its images: uploading them failed (${reason}). ` +
+            `Fix the problem, then call confluence_update_page_from_markdown with pageId ${created.id} and version ${created.version.number}.`
+        );
+      }
+
+      return client.put<ConfluencePageSingle>(`/pages/${created.id}`, {
+        id: created.id,
+        status: created.status,
+        title,
+        body: {
+          representation: "atlas_doc_format",
+          value: JSON.stringify(adfDoc),
+        },
+        version: {
+          // Drafts have exactly one version; Confluence rejects any other.
+          number:
+            created.status === "draft"
+              ? created.version.number
+              : created.version.number + 1,
+          message: `Embed ${images.length} image${images.length === 1 ? "" : "s"}`,
+        },
+      });
     }
 
     case "confluence_update_page_from_markdown": {
@@ -874,6 +926,12 @@ export async function handlePageTool(
         );
         await resolveMdLinksInAdf(client, adfDoc, existing.spaceId);
       }
+
+      const images = await loadLocalImages(
+        adfDoc,
+        imageBaseDir(input.markdownFilePath)
+      );
+      await attachLocalImages(client, input.pageId, images, input.status ?? "current");
 
       const body: Record<string, unknown> = {
         id: input.pageId,

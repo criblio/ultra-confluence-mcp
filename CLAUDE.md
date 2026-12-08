@@ -21,6 +21,18 @@ When you call `confluence_create_page_from_markdown` or `confluence_update_page_
 - Relative `.md` links (e.g. `[cases](cases.md)`) do **not** get rewritten — they pass through literally and 404. Use absolute Confluence URLs in markdown intended for upload.
 - The instance hostname matters. For a Cribl reader: it's `taktak.atlassian.net`, not `cribl.atlassian.net`. Hand-rolled URLs with the wrong host won't resolve.
 
+## Images in pages
+
+`confluence_create_page_from_markdown` and `confluence_update_page_from_markdown` embed every image that sits on its own line:
+
+- **http(s) URLs** become external images; Confluence fetches them.
+- **Local files** (absolute paths, `~/`, `file://`, or paths relative to `markdownFilePath`; without a file path, relative to the server's working directory) and **`data:image/…` URIs** are uploaded as page attachments and embedded from there. Only image types are uploaded (png, jpg, gif, webp, svg, bmp, avif); any other file is an error.
+- Every image is read and checked before anything is written, so a bad path fails the call without creating a page.
+- A new page with local images is written twice: created without them, then updated with them once they're uploaded (a draft stays at version 1). If an upload fails, the error names the created page so you can retry with `confluence_update_page_from_markdown`.
+- Updating re-uploads images under the same filenames, which adds a new attachment version rather than a duplicate.
+
+An image inline with other text still becomes a link, and the legacy storage tools don't upload images.
+
 ## Mermaid in pages
 
 `confluence_create_page_from_markdown` (ADF path) renders ` ```mermaid ` code blocks as live Mermaid diagrams via the Confluence Mermaid Forge app. The legacy storage variant does *not* — there it stays as a syntax-highlighted code block.
