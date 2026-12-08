@@ -40,7 +40,7 @@
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
-    "dotenv": "^17.4.2",
+    "dotenv": "^18.0.10",
     "marked": "^18.3.0",
     "ultra-mcp-toolkit": "^1.6.0",
     "zod": "^4.6.7"
