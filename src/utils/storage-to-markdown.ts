@@ -77,6 +77,7 @@ export function storageXhtmlToMarkdown(input: string): string {
 
   // 2. Block-level structural tags.
   text = resolveTables(text);
+  text = resolveTaskLists(text);
   text = resolveLists(text);
   text = resolveBlockquotes(text);
   text = resolveHeadings(text);
@@ -849,6 +850,32 @@ function stripBlockTagsForListItem(html: string): string {
   return text.trim();
 }
 
+// ─── Task lists ──────────────────────────────────────────────────────────────
+
+// <ac:task-list><ac:task><ac:task-id/><ac:task-uuid/><ac:task-status/>
+// <ac:task-body/></ac:task></ac:task-list>. Without this pass the tag
+// stripper leaves the id, uuid and status text behind as stray lines.
+function resolveTaskLists(text: string): string {
+  return text.replace(
+    /<ac:task-list[^>]*>([\s\S]*?)<\/ac:task-list>/gi,
+    (_m, body: string) => {
+      const items: string[] = [];
+      const taskRe = /<ac:task>([\s\S]*?)<\/ac:task>/gi;
+      let m: RegExpExecArray | null;
+      while ((m = taskRe.exec(body)) !== null) {
+        const task = m[1];
+        const status = task.match(/<ac:task-status>([\s\S]*?)<\/ac:task-status>/i);
+        const done = status?.[1].trim().toLowerCase() === "complete";
+        const taskBody = task.match(/<ac:task-body>([\s\S]*?)<\/ac:task-body>/i);
+        // Inline marks inside the body are resolved by the later passes.
+        const inner = (taskBody?.[1] ?? "").replace(/<\/?p[^>]*>/gi, " ").trim();
+        items.push(`- [${done ? "x" : " "}] ${inner}`);
+      }
+      return `\n\n${items.join("\n")}\n\n`;
+    }
+  );
+}
+
 // ─── Blockquotes ─────────────────────────────────────────────────────────────
 
 function resolveBlockquotes(text: string): string {
@@ -856,7 +883,10 @@ function resolveBlockquotes(text: string): string {
     /<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi,
     (_m, body) => {
       const stripped = body.replace(/<\/?p[^>]*>/gi, "\n");
-      const inner = stripRemainingTags(stripped).trim();
+      // Inline formatting must be converted before the tag strip, or bold,
+      // links and code inside a quote are silently dropped.
+      const marked = resolveImages(resolveInlineMarks(resolveLinks(stripped)));
+      const inner = stripRemainingTags(marked).trim();
       return `\n\n${prefixLines(decodeEntities(inner), "> ")}\n\n`;
     }
   );
@@ -959,12 +989,13 @@ function resolveImages(text: string): string {
 
   // Confluence <ac:image><ri:attachment ri:filename="..."/>
   out = out.replace(
-    /<ac:image[^>]*>([\s\S]*?)<\/ac:image>/gi,
-    (_m, body) => {
+    /<ac:image([^>]*)>([\s\S]*?)<\/ac:image>/gi,
+    (_m, attrs: string, body: string) => {
+      const alt = attrs.match(/ac:alt="([^"]*)"/)?.[1] ?? "";
       const att = body.match(/<ri:attachment[^>]*ri:filename="([^"]*)"/);
       const url = body.match(/<ri:url[^>]*ri:value="([^"]*)"/);
-      if (att) return `![](confluence://attachment/${encodeURIComponent(att[1])})`;
-      if (url) return `![](${url[1]})`;
+      if (att) return `![${alt}](confluence://attachment/${encodeURIComponent(att[1])})`;
+      if (url) return `![${alt}](${url[1]})`;
       return "";
     }
   );
