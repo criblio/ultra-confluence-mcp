@@ -344,6 +344,21 @@ describe("markdownToAdf", () => {
   });
 
   describe("tables", () => {
+    it("carries GFM column alignment as ADF alignment marks", () => {
+      const table =
+        "| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |";
+      const doc = adf(table);
+      const rows = doc.content[0].content ?? [];
+      for (const row of rows) {
+        const [left, center, right] = (row.content ?? []).map(
+          (cell) => cell.content?.[0]?.marks
+        );
+        expect(left).toBeUndefined();
+        expect(center).toEqual([{ type: "alignment", attrs: { align: "center" } }]);
+        expect(right).toEqual([{ type: "alignment", attrs: { align: "end" } }]);
+      }
+    });
+
     it("should convert markdown tables to ADF table nodes", () => {
       const table =
         "| Header 1 | Header 2 |\n| --- | --- |\n| Cell 1 | Cell 2 |";

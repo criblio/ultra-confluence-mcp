@@ -508,3 +508,70 @@ describe("nullish handling", () => {
     expect(await applyTrim("confluence_get_page", "weird")).toBe("weird");
   });
 });
+
+describe("page writes (create/update) echo no body", () => {
+  const writeTools = [
+    "confluence_create_page",
+    "confluence_update_page",
+    "confluence_create_page_from_markdown",
+    "confluence_update_page_from_markdown",
+    "confluence_create_page_from_markdown_legacy",
+    "confluence_update_page_from_markdown_legacy",
+    "confluence_create_blog_post",
+    "confluence_update_blog_post",
+  ];
+
+  it.each(writeTools)("%s returns page metadata without a body", async (tool) => {
+    const trimmed = await trim(tool, loadFixture("getPage.json"));
+    expect(trimmed.id).toBe("1234567890");
+    expect(trimmed.title).toBe("Engineering Onboarding");
+    expect(trimmed.version).toEqual({
+      number: 17,
+      createdAt: "2025-01-04T14:22:01.000Z",
+      message: "Updated quickstart link",
+    });
+    expect(trimmed._links).toEqual({
+      webui: "/spaces/ENG/pages/1234567890/Engineering+Onboarding",
+    });
+    for (const key of ["body", "bodyMarkdown", "bodyMarkdownPartial", "bodyPath"]) {
+      expect(trimmed[key]).toBeUndefined();
+    }
+  });
+});
+
+describe("projectPage with includeVersions", () => {
+  it("keeps version metadata but drops the page body embedded in each version", async () => {
+    const raw = loadFixture("getPage.json") as Record<string, unknown>;
+    const withVersions = {
+      ...raw,
+      versions: {
+        results: [
+          {
+            number: 17,
+            message: "Updated quickstart link",
+            minorEdit: false,
+            authorId: "abc",
+            createdAt: "2025-01-04T14:22:01.000Z",
+            page: {
+              id: "1234567890",
+              title: "Engineering Onboarding",
+              body: { atlas_doc_format: { representation: "atlas_doc_format", value: "x".repeat(50_000) } },
+            },
+          },
+        ],
+        _links: {},
+      },
+    };
+    const trimmed = await trim("confluence_get_page", withVersions);
+    expect(trimmed.versions).toEqual([
+      {
+        number: 17,
+        message: "Updated quickstart link",
+        minorEdit: false,
+        authorId: "abc",
+        createdAt: "2025-01-04T14:22:01.000Z",
+      },
+    ]);
+    expect(size(trimmed)).toBeLessThan(10_000);
+  });
+});

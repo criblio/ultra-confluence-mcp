@@ -166,6 +166,9 @@ function project(kind: TrimKind, raw: unknown): unknown {
       return projectPage(raw, "pages");
     case "blogPost":
       return projectPage(raw, "blogposts");
+    case "pageWrite":
+    case "blogPostWrite":
+      return isObject(raw) ? projectPageNoBody(raw) : raw;
     case "pageList":
     case "blogPostList":
       return projectList(raw, projectPageNoBody);
@@ -285,11 +288,17 @@ function projectPage(raw: unknown, kind: CacheKind): unknown {
   attachBodyMarkdown(raw, out, kind);
   // Optional sub-collections requested via includeLabels/etc — keep their
   // results array but drop the meta/_links wrapper.
-  for (const key of ["labels", "properties", "operations", "likes", "versions"] as const) {
+  for (const key of ["labels", "properties", "operations", "likes"] as const) {
     const sub = raw[key];
     if (isObject(sub) && Array.isArray(sub.results)) {
       out[key] = sub.results;
     }
+  }
+  // Each version entry embeds a full copy of the page body (`page.body`),
+  // which would bypass the inline limit and disk offload above.
+  const versions = raw.versions;
+  if (isObject(versions) && Array.isArray(versions.results)) {
+    out.versions = versions.results.map(projectVersion);
   }
   return out;
 }

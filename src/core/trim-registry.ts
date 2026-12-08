@@ -9,8 +9,10 @@
 
 export type TrimKind =
   | "page"
+  | "pageWrite"
   | "pageList"
   | "blogPost"
+  | "blogPostWrite"
   | "blogPostList"
   | "comment"
   | "commentList"
@@ -36,12 +38,15 @@ export const TOOL_TRIM_MAP: Record<string, TrimKind> = {
   confluence_get_pages_for_label: "pageList",
   confluence_get_page_descendants: "pageList",
   confluence_get_page_children: "pageList",
-  confluence_create_page: "page",
-  confluence_update_page: "page",
-  confluence_create_page_from_markdown: "page",
-  confluence_update_page_from_markdown: "page",
-  confluence_create_page_from_markdown_legacy: "page",
-  confluence_update_page_from_markdown_legacy: "page",
+  // Writes echo no body: the caller already has the content it sent, and a
+  // re-rendered copy costs context and can misrepresent what was stored
+  // (lossy ADF -> markdown). Read it back with confluence_get_page if needed.
+  confluence_create_page: "pageWrite",
+  confluence_update_page: "pageWrite",
+  confluence_create_page_from_markdown: "pageWrite",
+  confluence_update_page_from_markdown: "pageWrite",
+  confluence_create_page_from_markdown_legacy: "pageWrite",
+  confluence_update_page_from_markdown_legacy: "pageWrite",
 
   // Ancestors are page-shaped but a flat array, no body
   confluence_get_page_ancestors: "ancestorList",
@@ -50,8 +55,8 @@ export const TOOL_TRIM_MAP: Record<string, TrimKind> = {
   confluence_get_blog_post: "blogPost",
   confluence_get_blog_posts: "blogPostList",
   confluence_get_blog_posts_in_space: "blogPostList",
-  confluence_create_blog_post: "blogPost",
-  confluence_update_blog_post: "blogPost",
+  confluence_create_blog_post: "blogPostWrite",
+  confluence_update_blog_post: "blogPostWrite",
 
   // Comments
   confluence_get_footer_comment: "comment",

@@ -403,6 +403,19 @@ function convertBlockquote(token: Tokens.Blockquote): AdfNode {
 
 // ─── Table ───────────────────────────────────────────────────────────────────
 
+// GFM column alignment (`:---:`, `---:`) becomes an ADF alignment mark on the
+// cell paragraph. ADF only models center and end; left is the default.
+function cellParagraph(cell: Tokens.TableCell): AdfNode {
+  const paragraph: AdfNode = {
+    type: "paragraph",
+    content: convertInlineTokens(cell.tokens),
+  };
+  const align =
+    cell.align === "center" ? "center" : cell.align === "right" ? "end" : null;
+  if (align) paragraph.marks = [{ type: "alignment", attrs: { align } }];
+  return paragraph;
+}
+
 function convertTable(token: Tokens.Table): AdfNode {
   const rows: AdfNode[] = [];
 
@@ -413,12 +426,7 @@ function convertTable(token: Tokens.Table): AdfNode {
       content: token.header.map((cell: Tokens.TableCell) => ({
         type: "tableHeader",
         attrs: {},
-        content: [
-          {
-            type: "paragraph",
-            content: convertInlineTokens(cell.tokens),
-          },
-        ],
+        content: [cellParagraph(cell)],
       })),
     });
   }
@@ -430,12 +438,7 @@ function convertTable(token: Tokens.Table): AdfNode {
       content: row.map((cell: Tokens.TableCell) => ({
         type: "tableCell",
         attrs: {},
-        content: [
-          {
-            type: "paragraph",
-            content: convertInlineTokens(cell.tokens),
-          },
-        ],
+        content: [cellParagraph(cell)],
       })),
     });
   }

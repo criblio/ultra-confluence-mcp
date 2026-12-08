@@ -88,6 +88,36 @@ describe("storageXhtmlToMarkdown — links and images", () => {
   });
 });
 
+describe("storageXhtmlToMarkdown — task lists, quotes and image alt", () => {
+  // Shapes copied from a page Confluence stored for a markdown upload.
+  it("converts <ac:task-list> to GFM task items without leaking ids or status", () => {
+    const xml =
+      '<ac:task-list ac:task-list-id="abc"><ac:task><ac:task-id>1</ac:task-id>' +
+      "<ac:task-uuid>7ef6ed95-cae4-423a-9b45-ddd7116ac435</ac:task-uuid>" +
+      "<ac:task-status>incomplete</ac:task-status>" +
+      '<ac:task-body><span class="placeholder-inline-tasks">An open task</span></ac:task-body></ac:task>' +
+      "<ac:task><ac:task-id>2</ac:task-id><ac:task-uuid>f33c37e1</ac:task-uuid>" +
+      "<ac:task-status>complete</ac:task-status>" +
+      "<ac:task-body>A <strong>finished</strong> task</ac:task-body></ac:task></ac:task-list>";
+    const out = trim(storageXhtmlToMarkdown(xml));
+    expect(out).toBe("- [ ] An open task\n- [x] A **finished** task");
+  });
+
+  it("keeps inline formatting inside a blockquote", () => {
+    const xml =
+      '<blockquote><p>A quote with <strong>bold</strong>, <em>italic</em> and <a href="https://x.com">a link</a>.</p></blockquote>';
+    const out = trim(storageXhtmlToMarkdown(xml));
+    expect(out).toBe("> A quote with **bold**, *italic* and [a link](https://x.com).");
+  });
+
+  it("keeps ac:alt on an <ac:image> with an external url", () => {
+    const xml =
+      '<ac:image ac:align="center" ac:alt="Atlassian logo"><ri:url ri:value="https://x.com/logo.svg" /></ac:image>';
+    const out = trim(storageXhtmlToMarkdown(xml));
+    expect(out).toBe("![Atlassian logo](https://x.com/logo.svg)");
+  });
+});
+
 describe("storageXhtmlToMarkdown — lists", () => {
   it("converts a flat <ul>", () => {
     const out = trim(
