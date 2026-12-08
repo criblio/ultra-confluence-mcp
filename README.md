@@ -474,7 +474,7 @@ When a single-page read returns a body too large to inline, the trim layer offlo
 
 ```json
 {
-  "bodyPath": "/var/folders/.../ultra-confluence-mcp/pages/12345-v3.json"
+  "bodyPath": "/var/folders/.../ultra-confluence-mcp/pages/12345-v3-atlas_doc_format.json"
 }
 ```
 
@@ -482,7 +482,7 @@ When a single-page read returns a body too large to inline, the trim layer offlo
 
 ```json
 {
-  "bodyPath": "/var/folders/.../ultra-confluence-mcp/pages/12345-v3.json",
+  "bodyPath": "/var/folders/.../ultra-confluence-mcp/pages/12345-v3-atlas_doc_format.json",
   "outputPath": "/abs/path/to/page.md"
 }
 ```

@@ -399,7 +399,7 @@ describe("projectPage — body conversion", () => {
       expect(trimmed.bodyMarkdown).toBeUndefined();
       expect(typeof trimmed.bodyPath).toBe("string");
       expect((trimmed.bodyPath as string).startsWith(cacheRoot)).toBe(true);
-      expect((trimmed.bodyPath as string).endsWith("42-v7.json")).toBe(true);
+      expect((trimmed.bodyPath as string).endsWith("42-v7-storage.json")).toBe(true);
       expect(typeof trimmed.bodyFullSize).toBe("number");
       expect(trimmed.bodyFullSize as number).toBeGreaterThan(100);
 

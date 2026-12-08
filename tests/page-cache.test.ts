@@ -41,7 +41,7 @@ describe("writePageBody / readPageBody", () => {
       representation: "storage",
     });
     expect(path.startsWith(tmpRoot + sep)).toBe(true);
-    expect(path.endsWith(`pages${sep}12345-v7.json`)).toBe(true);
+    expect(path.endsWith(`pages${sep}12345-v7-storage.json`)).toBe(true);
 
     const round = await readPageBody(path);
     expect(round).toEqual({
@@ -180,6 +180,22 @@ describe("readPageBody — cross-platform path containment", () => {
   });
 });
 
+describe("writePageBody — formats", () => {
+  it("keeps each body format of one version in its own file", async () => {
+    const storage = await writePageBody("pages", 777, 2, {
+      value: "<p>storage</p>",
+      representation: "storage",
+    });
+    const adf = await writePageBody("pages", 777, 2, {
+      value: '{"type":"doc"}',
+      representation: "atlas_doc_format",
+    });
+    expect(adf).not.toBe(storage);
+    expect((await readPageBody(storage)).value).toBe("<p>storage</p>");
+    expect((await readPageBody(adf)).representation).toBe("atlas_doc_format");
+  });
+});
+
 describe("writePageBody — atomic write", () => {
   it("does not leave .tmp files behind on success", async () => {
     const path = await writePageBody("pages", 9999, 1, {
@@ -188,10 +204,10 @@ describe("writePageBody — atomic write", () => {
     });
     const dir = join(tmpRoot, "pages");
     const entries = await readdir(dir);
-    expect(entries).toContain("9999-v1.json");
+    expect(entries).toContain("9999-v1-storage.json");
     // No leftover .tmp.* files after a successful write.
     expect(entries.every((e) => !e.includes(".tmp"))).toBe(true);
-    expect(path.endsWith("9999-v1.json")).toBe(true);
+    expect(path.endsWith("9999-v1-storage.json")).toBe(true);
   });
 
   it("survives concurrent writers for the same id+version (last writer wins, no torn JSON)", async () => {
@@ -205,7 +221,7 @@ describe("writePageBody — atomic write", () => {
         })
       )
     );
-    const path = join(tmpRoot, "pages", "5555-v1.json");
+    const path = join(tmpRoot, "pages", "5555-v1-storage.json");
     const round = await readPageBody(path);
     expect(round.representation).toBe("storage");
     expect(round.value).toMatch(/^payload-\d$/);
